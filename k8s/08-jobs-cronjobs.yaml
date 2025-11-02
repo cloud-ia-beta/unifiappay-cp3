@@ -1,0 +1,157 @@
+---
+# Job para auditoria manual/pontual
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: audit-compliance-job
+  namespace: unifiappay
+  labels:
+    app: audit-job
+    type: compliance
+spec:
+  backoffLimit: 3
+  ttlSecondsAfterFinished: 86400
+  
+  template:
+    metadata:
+      labels:
+        app: audit-job
+        type: compliance
+    spec:
+      serviceAccountName: audit-job-sa
+      restartPolicy: OnFailure
+      
+      # Security context
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      
+      containers:
+      - name: audit
+        image: busybox:1.36
+        command:
+        - /bin/sh
+        - /scripts/audit-job.sh
+        
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+              - ALL
+          readOnlyRootFilesystem: true
+          runAsNonRoot: true
+          runAsUser: 1000
+        
+        resources:
+          limits:
+            cpu: "200m"
+            memory: "128Mi"
+          requests:
+            cpu: "100m"
+            memory: "64Mi"
+        
+        volumeMounts:
+        - name: audit-scripts
+          mountPath: /scripts
+        - name: tmp
+          mountPath: /tmp
+      
+      volumes:
+      - name: audit-scripts
+        configMap:
+          name: audit-scripts
+          defaultMode: 0755
+      - name: tmp
+        emptyDir: {}
+
+---
+# CronJob para auditoria agendada (diária às 2h da manhã)
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: audit-daily-cronjob
+  namespace: unifiappay
+  labels:
+    app: audit-cronjob
+    schedule: daily
+spec:
+  # Executa diariamente às 2h da manhã
+  schedule: "0 2 * * *"
+  
+  # Política de concorrência: não permite jobs simultâneos
+  concurrencyPolicy: Forbid
+  
+  # Manter histórico
+  successfulJobsHistoryLimit: 5
+  failedJobsHistoryLimit: 3
+  
+  # Suspender execuções (use false para ativar)
+  suspend: false
+  
+  jobTemplate:
+    metadata:
+      labels:
+        app: audit-cronjob
+        schedule: daily
+    spec:
+      template:
+        metadata:
+          labels:
+            app: audit-cronjob
+        spec:
+          serviceAccountName: audit-job-sa
+          restartPolicy: OnFailure
+          
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            fsGroup: 1000
+            seccompProfile:
+              type: RuntimeDefault
+          
+          containers:
+          - name: audit
+            image: busybox:1.36
+            command:
+            - /bin/sh
+            - -c
+            - |
+              echo "=== UniFIAP Pay - Daily Audit CronJob ==="
+              echo "Execution Time: $(date)"
+              echo "Running scheduled compliance audit..."
+              /scripts/audit-job.sh
+              echo "Daily audit completed at $(date)"
+            
+            securityContext:
+              allowPrivilegeEscalation: false
+              capabilities:
+                drop:
+                  - ALL
+              readOnlyRootFilesystem: true
+              runAsNonRoot: true
+              runAsUser: 1000
+            
+            resources:
+              limits:
+                cpu: "200m"
+                memory: "128Mi"
+              requests:
+                cpu: "100m"
+                memory: "64Mi"
+            
+            volumeMounts:
+            - name: audit-scripts
+              mountPath: /scripts
+            - name: tmp
+              mountPath: /tmp
+          
+          volumes:
+          - name: audit-scripts
+            configMap:
+              name: audit-scripts
+              defaultMode: 0755
+          - name: tmp
+            emptyDir: {}

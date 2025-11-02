@@ -1,0 +1,41 @@
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: postgres-init
+  namespace: unifiappay
+data:
+  init.sql: |
+    -- Criação da tabela de transações PIX
+    CREATE TABLE IF NOT EXISTS pix_transactions (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        pix_key VARCHAR(255) NOT NULL,
+        amount DECIMAL(15, 2) NOT NULL,
+        description TEXT,
+        status VARCHAR(50) DEFAULT 'PENDING',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    );
+
+    -- Criação da tabela de auditoria
+    CREATE TABLE IF NOT EXISTS audit_logs (
+        id SERIAL PRIMARY KEY,
+        transaction_id UUID REFERENCES pix_transactions(id),
+        event_type VARCHAR(100) NOT NULL,
+        event_data JSONB,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    );
+
+    -- Criação de índices para melhor performance
+    CREATE INDEX IF NOT EXISTS idx_pix_transactions_status ON pix_transactions(status);
+    CREATE INDEX IF NOT EXISTS idx_pix_transactions_created_at ON pix_transactions(created_at);
+    CREATE INDEX IF NOT EXISTS idx_audit_logs_transaction_id ON audit_logs(transaction_id);
+    CREATE INDEX IF NOT EXISTS idx_audit_logs_created_at ON audit_logs(created_at);
+
+    -- Inserindo dados de teste
+    INSERT INTO pix_transactions (id, pix_key, amount, description, status)
+    VALUES 
+        ('a49f46ff-b76d-4f92-a840-ff24a2ca2ad5', 'teste@unifiappay.com.br', 150.00, 'Pagamento de teste 1', 'COMPLETED'),
+        ('db37c62a-7f03-49b2-90df-9c86ae8f035d', '+5511999887766', 250.50, 'Pagamento de teste 2', 'PENDING'),
+        ('462bfbdd-02bd-4876-b6e6-edbee59945d7', '12345678900', 99.99, 'Pagamento de teste 3', 'COMPLETED')
+    ON CONFLICT DO NOTHING;

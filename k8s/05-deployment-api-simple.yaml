@@ -1,0 +1,113 @@
+---
+# Deployment da API UniFIAP Pay (simplificado para demonstração)
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: unifiappay-api
+  namespace: unifiappay
+  labels:
+    app: unifiappay-api
+    tier: backend
+    version: v1
+spec:
+  replicas: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 1
+  selector:
+    matchLabels:
+      app: unifiappay-api
+  template:
+    metadata:
+      labels:
+        app: unifiappay-api
+        tier: backend
+        version: v1
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "5000"
+        prometheus.io/path: "/metrics"
+    spec:
+      # Service Account para RBAC
+      serviceAccountName: unifiappay-sa
+      
+      # Init container para aguardar o banco de dados
+      initContainers:
+      - name: wait-for-db
+        image: busybox:1.36
+        command: 
+        - sh
+        - -c
+        - |
+          echo "Waiting for PostgreSQL..."
+          until nc -z postgres-service 5432; do
+            echo "Waiting for database connection..."
+            sleep 2
+          done
+          echo "Database is ready!"
+      
+      containers:
+      - name: api
+        image: docker-api:latest
+        imagePullPolicy: Never
+        
+        ports:
+        - containerPort: 5000
+          name: http
+          protocol: TCP
+        
+        # Variáveis de ambiente
+        env:
+        - name: DB_HOST
+          value: "postgres-service"
+        - name: DB_PORT
+          value: "5432"
+        - name: DB_NAME
+          value: "unifiappay"
+        - name: DB_USER
+          value: "pixuser"
+        - name: DB_PASSWORD
+          value: "pixpass123"
+        - name: PORT
+          value: "5000"
+        - name: FLASK_ENV
+          value: "production"
+        
+        # Resources limits e requests
+        resources:
+          limits:
+            cpu: "1000m"
+            memory: "512Mi"
+          requests:
+            cpu: "250m"
+            memory: "256Mi"
+        
+        # Health checks
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 5000
+          initialDelaySeconds: 10
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+        
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 5000
+          initialDelaySeconds: 5
+          periodSeconds: 5
+          timeoutSeconds: 3
+          failureThreshold: 3
+        
+        startupProbe:
+          httpGet:
+            path: /health
+            port: 5000
+          initialDelaySeconds: 0
+          periodSeconds: 5
+          timeoutSeconds: 3
+          failureThreshold: 12

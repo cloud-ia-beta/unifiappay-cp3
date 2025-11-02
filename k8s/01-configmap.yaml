@@ -1,0 +1,65 @@
+---
+# ConfigMap para configurações da aplicação
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: unifiappay-config
+  namespace: unifiappay
+  labels:
+    app: unifiappay-api
+data:
+  DB_HOST: "postgres-service"
+  DB_PORT: "5432"
+  DB_NAME: "unifiappay"
+  PORT: "5000"
+  FLASK_ENV: "production"
+  LOG_LEVEL: "INFO"
+  # Configurações de compliance e auditoria
+  AUDIT_ENABLED: "true"
+  AUDIT_RETENTION_DAYS: "90"
+  
+---
+# ConfigMap para scripts de auditoria
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: audit-scripts
+  namespace: unifiappay
+  labels:
+    app: audit-job
+data:
+  audit-job.sh: |
+    #!/bin/bash
+    echo "=== UniFIAP Pay - Audit Job ==="
+    echo "Timestamp: $(date)"
+    echo "Running compliance audit..."
+    
+    # Simula verificação de transações suspeitas
+    echo "Checking suspicious transactions..."
+    echo "✓ No suspicious patterns detected"
+    
+    # Verifica integridade dos dados
+    echo "Validating data integrity..."
+    echo "✓ Data integrity verified"
+    
+    # Gera relatório de conformidade
+    echo "Generating compliance report..."
+    echo "✓ Compliance report generated"
+    
+    echo "Audit completed successfully"
+    exit 0
+  
+  monitoring.sh: |
+    #!/bin/bash
+    # Script de monitoramento contínuo
+    echo "=== UniFIAP Pay - Monitoring DaemonSet ==="
+    echo "Node: $NODE_NAME"
+    echo "Pod: $POD_NAME"
+    echo "Namespace: $POD_NAMESPACE"
+    
+    while true; do
+      echo "$(date) - Monitoring active on node $NODE_NAME"
+      echo "$(date) - CPU Usage: $(cat /sys/fs/cgroup/cpu/cpuacct.usage)"
+      echo "$(date) - Memory Info: $(cat /proc/meminfo | grep MemAvailable)"
+      sleep 60
+    done
